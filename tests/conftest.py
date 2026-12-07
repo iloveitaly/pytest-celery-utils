@@ -8,7 +8,7 @@ print(f"Installed redis library version: {redis.__version__}")
 
 
 @pytest.fixture
-def celery_app():
+def celery_app() -> Celery:
     """Create a test Celery app with Redis broker."""
     app = Celery("test_app", broker="redis://localhost:6379/0")
     app.conf.update(
