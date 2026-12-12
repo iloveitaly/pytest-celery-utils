@@ -1,20 +1,24 @@
 """Pytest plugin for Celery testing utilities."""
 
-from functools import reduce
-from operator import getitem
+from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 import kombu.utils.json
 import pytest
 import redis
-from celery import Task
+from celery import Celery, Task
 
 from .version import __version__
 
 __all__ = ["CeleryTestUtils", "__version__", "celery_utils", "dig"]
 
 
-def dig(path, data, *, default=None):
+def dig(
+    path: str | Sequence[str],
+    data: object,
+    *,
+    default: object = None,
+) -> object:
     """
     Dig into nested dict using dot-path string or list of keys.
     Raises KeyError/TypeError if path missing and no default.
@@ -33,8 +37,12 @@ def dig(path, data, *, default=None):
     1
     """
     keys = path.split(".") if isinstance(path, str) else path
+    current: object = data
     try:
-        return reduce(getitem, keys, data)
+        for key in keys:
+            # subscript stays dynamic so non-mappings still raise TypeError
+            current = cast(Mapping[str, object], current)[key]
+        return current
     except (KeyError, TypeError):
         if default is not None:
             return default
@@ -48,14 +56,16 @@ class CeleryTestUtils:
     This is not designed to be performant, but it's useful for testing.
     """
 
-    def __init__(self, celery_app: Any) -> None:
+    celery_app: Celery
+    queues: list[str]
+    redis_client: redis.Redis
+
+    def __init__(self, celery_app: Celery) -> None:
         self.celery_app = celery_app
         if not self.celery_app.conf.broker_url.startswith("redis"):
             raise ValueError("Only Redis broker supported")
         self.queues = list(self.celery_app.amqp.queues.keys()) or ["celery"]
-        self.redis_client = cast(
-            redis.Redis, redis.from_url(self.celery_app.conf.broker_url)
-        )
+        self.redis_client = redis.from_url(self.celery_app.conf.broker_url)
 
     def get_all_queued_tasks(self) -> list[dict[str, Any]]:
         """
@@ -98,17 +108,18 @@ class CeleryTestUtils:
         }
         """
 
-        all_tasks = []
+        all_tasks: list[dict[str, Any]] = []
         for queue in self.queues:
-            raw_queue_contents = cast(
-                list[bytes], self.redis_client.lrange(queue, 0, -1)
-            )
+            raw_queue_contents = self.redis_client.lrange(queue, 0, -1)
 
             if not raw_queue_contents:
                 continue
 
-            # kombu types are terrible :/
-            queue_contents = [kombu.utils.json.loads(msg) for msg in raw_queue_contents]
+            # kombu.utils.json.loads ships without a return annotation
+            queue_contents = [
+                cast(dict[str, Any], kombu.utils.json.loads(msg))
+                for msg in raw_queue_contents
+            ]
             all_tasks.extend(queue_contents)
 
         return all_tasks
@@ -125,5 +136,5 @@ class CeleryTestUtils:
 
 
 @pytest.fixture
-def celery_utils(celery_app: Any) -> CeleryTestUtils:
+def celery_utils(celery_app: Celery) -> CeleryTestUtils:
     return CeleryTestUtils(celery_app)
