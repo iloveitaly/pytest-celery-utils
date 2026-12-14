@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/iloveitaly/pytest-celery-utils/compare/v0.1.2...v0.2.0) (2026-12-14)
+
+
+### Features
+
+* publish PEP 561 types and typecheck with ty ([#45](https://github.com/iloveitaly/pytest-celery-utils/issues/45)) ([e4dc37f](https://github.com/iloveitaly/pytest-celery-utils/commit/e4dc37f2ade6ffa5bbce48b6c707417ef41e4ff0))
+
 ## [0.1.2](https://github.com/iloveitaly/pytest-celery-utils/compare/v0.1.1...v0.1.2) (2026-01-28)
 
 
